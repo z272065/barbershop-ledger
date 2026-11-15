@@ -1,20 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/style.css">
+    <title>会员管理</title>
 </head>
-<body>
-    <a href="/ledger.html">流水</a>
-    <a href="/checkout.html">结账</a>
-    <a href="/ledger.html?from=recharge">充值</a>
+<body class="home-page">
+<header class="page-header home-header">
+    <div>
+        <h1>理发店会员系统</h1>
+        <p>会员、账目与日常经营</p>
+    </div>
+</header>
+<main>
+    <nav class="home-nav" aria-label="主要功能">
+        <a href="/ledger.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/>
+            </svg>
+            <span><strong>流水</strong><small>查看今日流水与会员记录</small></span>
+        </a>
+        <a href="/checkout.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M4 7h16v12H4zM4 11h16M7 15h4"/>
+            </svg>
+            <span><strong>结账</strong><small>会员消费扣款与退卡清零</small></span>
+        </a>
+        <a href="/ledger.html?from=recharge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M6 7l6 6 6-6M12 13v8M7 15h10M7 18h10"/>
+            </svg>
+            <span><strong>充值</strong><small>老会员充值与新会员建档</small></span>
+        </a>
+    </nav>
+</main>
 </body>
+<script src="/js/common.js"></script>
 <script>
-        fetch("/transactions").then(function (response) {
-                if (response.status === 401) {
-                    window.location.href = "/index.html"
-                }
-            })
+    fetchJson("/transactions").catch(function () {})
 </script>
 </html>

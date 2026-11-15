@@ -1,15 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/style.css">
+    <title>登录 - 会员管理</title>
 </head>
-<body>
+<body class="login-page">
+<main class="panel login-card">
+    <div class="brand-mark" aria-hidden="true">店</div>
+    <h1>理发店会员系统</h1>
+    <p>登录后开始管理会员与账户</p>
     <form id="form">
-            <input id="input" type="password" placeholder="输入密码">
-            <button id="submit_button" type="submit">登录</button>
+        <div class="field">
+            <label for="input">登录密码</label>
+            <input id="input" type="password" autocomplete="current-password" placeholder="输入密码">
+        </div>
+        <button id="submit_button" type="submit">登录</button>
     </form>
+</main>
 </body>
 <script>
     const form=document.querySelector("#form")
