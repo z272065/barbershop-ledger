@@ -2,22 +2,41 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/style.css">
     <title>结账</title>
 </head>
-<body>
+<body class="checkout-page">
+<nav class="page-nav" aria-label="页面导航">
     <a href="/home.html">返回首页</a>
     <a href="/ledger.html?from=checkout">重新选择会员</a>
-    <div id="huiyuanxinxi"></div>
-    <form id="jiezhangform">
-        <input id="jine" type="text" inputmode="decimal" autocomplete="off" placeholder="消费金额（元）">
-        <button id="jiezhangbutton" type="submit">确认结账</button>
-    </form>
-    <div id="jiezhangjieguo"></div>
-    <hr>
-    <button id="tuikabutton" type="button">退卡清零</button>
-    <div id="tuikajieguo"></div>
+</nav>
+<header class="page-header">
+    <div>
+        <h1>结账</h1>
+        <p>消费扣款与退卡清零</p>
+    </div>
+    <button id="tuikabutton" class="header-refund-button" type="button">退卡清零</button>
+</header>
+<main>
+    <div id="huiyuanxinxi" class="member-summary"></div>
+    <section class="panel">
+        <h2>消费扣款</h2>
+        <form id="jiezhangform" class="operation-form">
+            <div class="field">
+                <label for="jine">消费金额（元）</label>
+                <input id="jine" type="text" inputmode="decimal" autocomplete="off" placeholder="请输入消费金额">
+            </div>
+            <div class="form-actions">
+                <button id="jiezhangbutton" type="submit">确认结账</button>
+            </div>
+        </form>
+        <div id="jiezhangjieguo" class="feedback" role="status" aria-live="polite"></div>
+        <div id="tuikajieguo" class="feedback" role="status" aria-live="polite"></div>
+    </section>
+</main>
 </body>
+<script src="/js/common.js"></script>
 <script>
     const jiezhangform = document.querySelector("#jiezhangform")
     const jine = document.querySelector("#jine")
@@ -29,64 +48,12 @@
     const params = new URLSearchParams(window.location.search)
     const bianhao = params.get("member_id")
 
-    function createRequestId() {
-        if (window.crypto && typeof window.crypto.randomUUID === "function") {
-            return window.crypto.randomUUID()
-        }
-        return "web-" + Date.now().toString(36) + "-" +
-            Math.random().toString(36).slice(2) + "-" +
-            Math.random().toString(36).slice(2)
-    }
-
-    function formatFen(fen) {
-        return (fen / 100).toFixed(2)
-    }
-
-    function parseFen(value) {
-        const text = value.trim()
-        if (!/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(text)) {
-            return null
-        }
-        const parts = text.split(".")
-        const fen = Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2))
-        if (!Number.isSafeInteger(fen) || fen <= 0) {
-            return null
-        }
-        return fen
-    }
-
-    function errorText(body) {
-        if (body && typeof body.detail === "string") {
-            return body.detail
-        }
-        return "操作失败，请稍后重试"
-    }
-
-    // 统一处理登录失效和 JSON，下面只写各接口的业务分支。
-    function fetchJson(url, options) {
-        return fetch(url, options).then(function (response) {
-            if (response.status === 401) {
-                window.location.href = "/index.html"
-                return new Promise(function () {})
-            }
-            return response.json().then(function (body) {
-                return { status: response.status, body: body }
-            })
-        })
-    }
-
     if (bianhao === null || bianhao.trim() === "") {
         jiezhangform.style.display = "none"
         tuikabutton.style.display = "none"
         window.location.replace("/ledger.html?from=checkout")
     } else {
-        let allDigit = true
-        for (let i = 0; i < bianhao.length; i++) {
-            if (!"0123456789".includes(bianhao[i])) {
-                allDigit = false
-            }
-        }
-        if (!allDigit || !Number.isSafeInteger(Number(bianhao))) {
+        if (!isValidMemberId(bianhao)) {
             huiyuanxinxi.textContent = "会员信息有误，请重新选择会员"
             jiezhangform.style.display = "none"
             tuikabutton.style.display = "none"
@@ -96,7 +63,6 @@
             let currentBalance = 0
             let memberReady = false
             let refundSucceeded = false
-            // 同一笔操作失败重试沿用原 ID；成功后立即换新。
             let checkoutRequestId = createRequestId()
             let refundRequestId = createRequestId()
 
@@ -111,11 +77,26 @@
             }
 
             function renderMember() {
+                huiyuanxinxi.innerHTML = ""
                 if (currentName === null && currentPhone === null) {
-                    huiyuanxinxi.textContent = "会员编号：" + bianhao + "，余额：" + formatFen(currentBalance) + "元"
+                    const id = document.createElement("span")
+                    id.className = "checkout-id"
+                    id.textContent = "会员编号：" + bianhao
+                    const balance = document.createElement("span")
+                    balance.className = "checkout-balance"
+                    balance.textContent = "余额：" + formatFen(currentBalance) + "元"
+                    huiyuanxinxi.append(id, balance)
                 } else {
-                    huiyuanxinxi.textContent = (currentName || "") + " " + (currentPhone || "") +
-                        "，余额：" + formatFen(currentBalance) + "元"
+                    const name = document.createElement("span")
+                    name.className = "checkout-name"
+                    name.textContent = currentName || ""
+                    const phone = document.createElement("span")
+                    phone.className = "checkout-phone"
+                    phone.textContent = currentPhone || ""
+                    const balance = document.createElement("span")
+                    balance.className = "checkout-balance"
+                    balance.textContent = "余额：" + formatFen(currentBalance) + "元"
+                    huiyuanxinxi.append(name, phone, balance)
                 }
             }
 

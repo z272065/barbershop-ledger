@@ -2,26 +2,75 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/style.css">
     <title>充值</title>
 </head>
-<body>
+<body class="recharge-page">
+<nav class="page-nav" aria-label="页面导航">
     <a href="/home.html">返回首页</a>
     <a id="xuanzehuiyuan" href="/ledger.html?from=recharge">老会员充值</a>
     <a id="tianxieziliao" href="/recharge.html">新会员充值</a>
-    <div id="huiyuanxinxi"></div>
-    <form id="chongzhiform">
-        <div id="huiyuanziliao">
-            <input id="nameInput" type="text" autocomplete="off" placeholder="会员姓名">
-            <input id="phoneInput" type="text" inputmode="numeric" autocomplete="off" placeholder="11位手机号">
+</nav>
+<header class="page-header">
+    <div>
+        <h1 id="page-title">充值</h1>
+        <p>先确认会员与到账金额，再提交充值</p>
+    </div>
+</header>
+<main>
+    <section class="panel">
+        <div id="huiyuanxinxi" class="member-summary"></div>
+        <form id="chongzhiform" class="operation-form">
+            <div id="huiyuanziliao" class="profile-fields">
+                <div class="field">
+                    <label for="nameInput">会员姓名</label>
+                    <input id="nameInput" type="text" autocomplete="off" placeholder="请输入会员姓名">
+                </div>
+                <div class="field">
+                    <label for="phoneInput">11位手机号</label>
+                    <input id="phoneInput" type="text" inputmode="numeric" autocomplete="off" placeholder="请输入完整手机号">
+                </div>
+            </div>
+            <div class="field">
+                <label for="jine">实收金额（元）</label>
+                <input id="jine" type="text" inputmode="decimal" autocomplete="off" placeholder="请输入实收金额">
+            </div>
+            <div class="form-actions">
+                <button id="yulanbutton" class="button-secondary" type="button">查看到账</button>
+                <button id="chongzhibutton" type="submit" disabled>确认充值</button>
+            </div>
+        </form>
+        <div id="yulanjieguo" class="feedback" role="status" aria-live="polite"></div>
+        <div id="chongzhijieguo" class="feedback" role="status" aria-live="polite"></div>
+        <div id="xinhuichenggong" class="success-card" role="status" aria-live="polite" hidden>
+            <div class="success-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <path d="M5 12.5l4.2 4.3L19 7"/>
+                </svg>
+            </div>
+            <h2>新会员充值成功</h2>
+            <p class="success-tip">请记住会员编号，下次可使用老会员充值</p>
+            <div class="success-info">
+                <div class="success-row">
+                    <span>会员姓名</span>
+                    <strong id="chenggongxingming"></strong>
+                </div>
+                <div class="success-row">
+                    <span>会员编号</span>
+                    <strong id="chenggongbianhao"></strong>
+                </div>
+                <div class="success-row">
+                    <span>卡内余额</span>
+                    <strong id="chenggongyue"></strong>
+                </div>
+            </div>
+            <a class="success-home" href="/home.html">返回首页</a>
         </div>
-        <input id="jine" type="text" inputmode="decimal" autocomplete="off" placeholder="实收金额（元）">
-        <button id="yulanbutton" type="button">查看到账</button>
-        <button id="chongzhibutton" type="submit" disabled>确认充值</button>
-    </form>
-    <div id="yulanjieguo"></div>
-    <div id="chongzhijieguo"></div>
+    </section>
+</main>
 </body>
+<script src="/js/common.js"></script>
 <script>
     const chongzhiform = document.querySelector("#chongzhiform")
     const huiyuanziliao = document.querySelector("#huiyuanziliao")
@@ -32,86 +81,48 @@
     const chongzhibutton = document.querySelector("#chongzhibutton")
     const yulanjieguo = document.querySelector("#yulanjieguo")
     const chongzhijieguo = document.querySelector("#chongzhijieguo")
+    const xinhuichenggong = document.querySelector("#xinhuichenggong")
+    const chenggongxingming = document.querySelector("#chenggongxingming")
+    const chenggongbianhao = document.querySelector("#chenggongbianhao")
+    const chenggongyue = document.querySelector("#chenggongyue")
     const huiyuanxinxi = document.querySelector("#huiyuanxinxi")
     const xuanzehuiyuan = document.querySelector("#xuanzehuiyuan")
     const tianxieziliao = document.querySelector("#tianxieziliao")
     const params = new URLSearchParams(window.location.search)
     const bianhao = params.get("member_id")
+    const pageTitle = document.querySelector("#page-title")
     // 同一个充值接口：有 member_id 就直接充值，没有则同时建立会员档案。
     const hasMemberId = bianhao !== null && bianhao.trim() !== ""
     document.title = hasMemberId ? "老会员充值" : "新会员充值"
+    pageTitle.textContent = document.title
+    xuanzehuiyuan.hidden = hasMemberId
     let memberReady = !hasMemberId
     let currentName = null
     let currentPhone = null
     let currentBalance = 0
-    // 只有当前金额完成预览后，才允许确认充值。
     let previewedAmount = null
-    // 同一笔操作失败重试沿用原 ID；成功后立即换新。
     let rechargeRequestId = createRequestId()
 
-    function createRequestId() {
-        if (window.crypto && typeof window.crypto.randomUUID === "function") {
-            return window.crypto.randomUUID()
-        }
-        return "web-" + Date.now().toString(36) + "-" +
-            Math.random().toString(36).slice(2) + "-" +
-            Math.random().toString(36).slice(2)
-    }
-
-    function formatFen(fen) {
-        return (fen / 100).toFixed(2)
-    }
-
-    function parseFen(value) {
-        const text = value.trim()
-        if (!/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(text)) {
-            return null
-        }
-        const parts = text.split(".")
-        const fen = Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2))
-        if (!Number.isSafeInteger(fen) || fen <= 0) {
-            return null
-        }
-        return fen
-    }
-
-    function errorText(body) {
-        if (body && typeof body.detail === "string") {
-            return body.detail
-        }
-        return "操作失败，请稍后重试"
-    }
-
     function renderMember() {
+        huiyuanxinxi.innerHTML = ""
         if (currentName === null && currentPhone === null) {
             huiyuanxinxi.textContent = "会员编号：" + bianhao + "，余额：" + formatFen(currentBalance) + "元"
-        } else {
-            huiyuanxinxi.textContent = (currentName || "") + " " + (currentPhone || "") +
-                "，余额：" + formatFen(currentBalance) + "元"
+            return
         }
-    }
-
-    // 统一处理登录失效和 JSON，下面只写各接口的业务分支。
-    function fetchJson(url, options) {
-        return fetch(url, options).then(function (response) {
-            if (response.status === 401) {
-                window.location.href = "/index.html"
-                return new Promise(function () {})
-            }
-            return response.json().then(function (body) {
-                return { status: response.status, body: body }
-            })
-        })
+        const name = document.createElement("span")
+        name.className = "summary-name"
+        name.textContent = currentName || ""
+        const phone = document.createElement("span")
+        phone.className = "summary-phone"
+        phone.textContent = currentPhone || ""
+        const balance = document.createElement("span")
+        balance.className = "summary-balance"
+        balance.textContent = "余额：" + formatFen(currentBalance) + "元"
+        huiyuanxinxi.append(name, phone, balance)
     }
 
     if (hasMemberId) {
-        let allDigit = true
-        for (let i = 0; i < bianhao.length; i++) {
-            if (!"0123456789".includes(bianhao[i])) {
-                allDigit = false
-            }
-        }
-        if (!allDigit || !Number.isSafeInteger(Number(bianhao))) {
+        if (!isValidMemberId(bianhao)) {
             huiyuanxinxi.textContent = "会员信息有误，请重新选择会员"
             chongzhiform.style.display = "none"
         } else {
@@ -165,7 +176,6 @@
         yulanjieguo.textContent = ""
     })
 
-    // 预览期间锁定金额，避免旧响应返回时输入框已经是另一笔金额。
     yulanbutton.addEventListener("click", function () {
         const amount = parseFen(jine.value)
         if (amount === null) {
@@ -185,9 +195,17 @@
                     return
                 }
                 previewedAmount = amount
-                yulanjieguo.textContent = "实收：" + formatFen(amount) + "元，赠送：" +
-                    formatFen(result.body.zengsongfen) + "元，到账：" +
-                    formatFen(result.body.daozhangfen) + "元"
+                yulanjieguo.innerHTML = ""
+                const actual = document.createElement("span")
+                actual.className = "preview-actual"
+                actual.textContent = "实收：" + formatFen(amount) + "元"
+                const gift = document.createElement("span")
+                gift.className = "preview-gift"
+                gift.textContent = "赠送：" + formatFen(result.body.zengsongfen) + "元"
+                const credited = document.createElement("span")
+                credited.className = "preview-credited"
+                credited.textContent = "到账：" + formatFen(result.body.daozhangfen) + "元"
+                yulanjieguo.append(actual, gift, credited)
                 chongzhibutton.disabled = false
             }).catch(function () {
                 yulanjieguo.textContent = "网络错误，请稍后重试"
@@ -250,12 +268,15 @@
             jine.value = ""
             if (hasMemberId) {
                 renderMember()
+                chongzhijieguo.textContent = "充值成功，余额：" + formatFen(currentBalance) + "元"
             } else {
                 chongzhiform.style.display = "none"
-                huiyuanxinxi.textContent = "会员编号：" + result.body.personid +
-                    "，余额：" + formatFen(currentBalance) + "元"
+                huiyuanxinxi.hidden = true
+                chenggongxingming.textContent = nameInput.value.trim()
+                chenggongbianhao.textContent = result.body.personid
+                chenggongyue.textContent = formatFen(currentBalance) + "元"
+                xinhuichenggong.hidden = false
             }
-            chongzhijieguo.textContent = "充值成功，余额：" + formatFen(currentBalance) + "元"
         }).catch(function () {
             chongzhijieguo.textContent = "网络错误，请稍后重试"
         }).finally(function () {
