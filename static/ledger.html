@@ -2,27 +2,65 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/style.css">
     <title>流水</title>
 </head>
-<body>
+<body class="ledger-page">
+<nav class="page-nav" aria-label="页面导航">
     <a href="/home.html">返回首页</a>
-    <a id="xinhuichongzhi" href="/recharge.html" hidden>新会员充值</a>
-    <div id="xuanzetishi"></div>
-    <form id="form">
-        <input id="input" type="text" placeholder="输入手机尾号或姓名">
-        <button id="submit_button" type="submit">查询</button>
-    </form>
-    <div id="huiyuansousuojieguo"></div>
-    <div id="quandianliushui"></div>
+</nav>
+<header class="page-header">
+    <div>
+        <h1 id="page-title">账本看板</h1>
+        <p id="xuanzetishi">今日消费、充值与流水记录</p>
+    </div>
+    <a id="xinhuichongzhi" class="nav-action" href="/recharge.html" hidden>新会员充值</a>
+</header>
+<main class="content-grid">
+    <section class="panel">
+        <h2>查找会员</h2>
+        <form id="form" class="search-form">
+            <label class="sr-only" for="input">手机尾号或姓名</label>
+            <input id="input" type="text" autocomplete="off" placeholder="输入手机尾号或姓名">
+            <button id="submit_button" type="submit">查询</button>
+        </form>
+        <div id="huiyuansousuojieguo" class="result-list"></div>
+    </section>
+    <section id="today-panel" class="panel dashboard-panel">
+        <div class="dashboard-summary">
+            <div class="stat-card">
+                <span class="stat-label">今日消费</span>
+                <div class="stat-number-row">
+                    <strong id="todaySpend" class="stat-number">0.00</strong>
+                    <span class="stat-unit">元</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">今日充值</span>
+                <div class="stat-number-row">
+                    <strong id="todayRecharge" class="stat-number">0.00</strong>
+                    <span class="stat-unit">元</span>
+                </div>
+            </div>
+        </div>
+        <h2>今日记录</h2>
+        <div id="quandianliushui" class="dashboard-records"></div>
+    </section>
+</main>
 </body>
+<script src="/js/common.js"></script>
 <script>
     const form = document.querySelector("#form")
+    const pageTitle = document.querySelector("#page-title")
+    const todayPanel = document.querySelector("#today-panel")
     const input = document.querySelector("#input")
     const huiyuansousuojieguo = document.querySelector("#huiyuansousuojieguo")
     const quandianliushui = document.querySelector("#quandianliushui")
     const xuanzetishi = document.querySelector("#xuanzetishi")
     const xinhuichongzhi = document.querySelector("#xinhuichongzhi")
+    const todaySpend = document.querySelector("#todaySpend")
+    const todayRecharge = document.querySelector("#todayRecharge")
     const params = new URLSearchParams(window.location.search)
     const source = params.get("from")
     if (source === "checkout") {
@@ -33,100 +71,152 @@
     }
     const selectingMember = source === "checkout" || source === "recharge"
     if (selectingMember) {
+        document.body.classList.add("member-select-page")
         document.title = source === "recharge" ? "老会员充值" : "选择会员"
-        quandianliushui.style.display = "none"
+        pageTitle.textContent = source === "recharge" ? "老会员充值" : "选择结账会员"
+        todayPanel.hidden = true
     }
 
     if (!selectingMember) {
-        fetch("/transactions").then(function (response) {
-                if (response.status === 401) {
-                    window.location.href = "/index.html"
+        document.title = "账本看板"
+    }
+
+    function escapeHtml(value) {
+        return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, function (ch) {
+            return {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            }[ch]
+        })
+    }
+
+    function recordDescription(row) {
+        if (row.type === "消费") {
+            return "消费 " + formatFen(row.amount) + "元"
+        }
+        if (row.type === "充值") {
+            return "实收 " + formatFen(row.amount) + "元 · 到账 " + formatFen(row.balance_delta) + "元"
+        }
+        if (row.type === "退卡") {
+            return "退卡清零 " + formatFen(Math.abs(row.balance_delta)) + "元"
+        }
+        return formatSignedFen(row.balance_delta) + "元"
+    }
+
+    function renderToday(data) {
+        let spendFen = 0
+        let rechargeFen = 0
+        for (let index = 0; index < data.length; index++) {
+            const row = data[index]
+            if (row.type === "消费") {
+                spendFen += row.amount
+            } else if (row.type === "充值") {
+                rechargeFen += row.amount
+            }
+        }
+        todaySpend.textContent = formatFen(spendFen)
+        todayRecharge.textContent = formatFen(rechargeFen)
+
+        if (data.length === 0) {
+            quandianliushui.innerHTML = '<div class="dashboard-empty">今日暂无流水</div>'
+            return
+        }
+        let html = ""
+        const typeClass = {
+            "消费": "spend",
+            "充值": "recharge",
+            "退卡": "refund"
+        }
+        for (let index = 0; index < data.length; index++) {
+            const row = data[index]
+            html += '<article class="dashboard-record record-' + escapeHtml(typeClass[row.type] || "other") + '">'
+                + '<div class="record-top"><span class="record-time">' + escapeHtml(row.occurred_at) + '</span>'
+                + '<span class="record-tag">' + escapeHtml(row.type) + '</span></div>'
+                + '<div class="record-member"><strong>' + escapeHtml(row.name) + '</strong>'
+                + '<span>' + escapeHtml(row.phone) + '</span></div>'
+                + '<p class="record-desc">' + escapeHtml(recordDescription(row)) + '</p>'
+                + '</article>'
+        }
+        quandianliushui.innerHTML = html
+    }
+
+    if (!selectingMember) {
+        fetchJson("/transactions")
+            .then(function (result) {
+                if (result.status !== 200) {
+                    quandianliushui.innerHTML = '<div class="dashboard-empty">' + escapeHtml(errorText(result.body)) + '</div>'
+                    return
                 }
-                return response.json()
-            }).then(function (data) {
-                if (data.length === 0) {
-                    quandianliushui.innerHTML="今日暂无流水"
-                } else {
-                    let html = ""
-                    for (let index = 0; index < data.length; index++) {
-                        let row = data[index]
-                        let money = (row.balance_delta / 100).toFixed(2)
-                        if (row.balance_delta > 0) {
-                            money = "+" + money
-                        }
-                        let type = row.type
-                        let time = row.occurred_at
-                        let name = row.name
-                        let phone = row.phone
-                        html += `<div>${time} ${type} ${money} ${name} ${phone}</div>`
-                    }
-                    quandianliushui.innerHTML = html
-                }
+                renderToday(result.body)
+            }).catch(function () {
+                quandianliushui.innerHTML = '<div class="dashboard-empty">网络错误，请稍后重试</div>'
             })
     }
 
-    form.addEventListener('submit',function(response){
-        response.preventDefault()
-        let shuru= input.value.trim()
-        let allDigit = true
+    form.addEventListener("submit", function (event) {
+        event.preventDefault()
+        const shuru = input.value.trim()
+        const allDigit = isAsciiDigits(shuru)
         let url
-        if ( shuru === '') {
+        if (shuru === "") {
             alert("未输入尾号或姓名")
             return
         }
-        for (let i = 0; i < shuru.length; i++) {
-            if (!"0123456789".includes(shuru[i])) {
-                allDigit = false
-            }
-        }
-        if (shuru.length != 4 && allDigit){
+        if (shuru.length !== 4 && allDigit) {
             alert("请输入四位纯数字手机尾号")
             return
         }
-        if (shuru.length===4 && allDigit) {
+        if (shuru.length === 4 && allDigit) {
             url = "/members?last4=" + shuru
         } else {
             url = "/members?name=" + encodeURIComponent(shuru)
         }
-        fetch(url).then(function(response){
-            if (response.status==401){
-                window.location.href = "/index.html"
-            }
-            return response.json()
-        }).then(function(people){
-            if (people.length === 0){
-                huiyuansousuojieguo.innerHTML = "没有这个会员或者输入有错误"
-                return
-            }
-            let html = ""
-            let targetPage = "member"
-            if (source === "checkout" || source === "recharge") {
-                targetPage = source
-            }
-            for (let index = 0; index < people.length; index++) {
-                let row = people[index]
-                let name = row.personname
-                let money = (row.personmoneyfen / 100).toFixed(2)
-                let phone = row.personphone
-                html += `<div><a href="/${targetPage}.html?member_id=${row.personid}" data-index="${index}">${name} ${phone} ${money}</a></div>`
-            }
-            huiyuansousuojieguo.innerHTML = html
-            if (targetPage !== "member") {
-                const links = huiyuansousuojieguo.querySelectorAll("a[data-index]")
-                for (let index = 0; index < links.length; index++) {
-                    const link = links[index]
-                    link.addEventListener("click", function () {
-                        try {
-                            sessionStorage.setItem(
-                                "selected_member_" + source,
-                                JSON.stringify(people[Number(link.dataset.index)])
-                            )
-                        } catch (error) {
-                        }
-                    })
+        fetchJson(url)
+            .then(function (result) {
+                if (result.status !== 200) {
+                    alert(errorText(result.body))
+                    return
                 }
-            }
-        })
+                const people = result.body
+                if (people.length === 0) {
+                    huiyuansousuojieguo.innerHTML = "没有这个会员或者输入有错误"
+                    return
+                }
+                let html = ""
+                let targetPage = "member"
+                if (source === "checkout" || source === "recharge") {
+                    targetPage = source
+                }
+                for (let index = 0; index < people.length; index++) {
+                    const row = people[index]
+                    html += `<div><a href="/${targetPage}.html?member_id=${row.personid}" data-index="${index}">`
+                        + `<span class="member-name">${row.personname}</span>`
+                        + `<span class="member-phone">${row.personphone}</span>`
+                        + `<span class="member-balance">余额：${formatFen(row.personmoneyfen)}</span>`
+                        + `</a></div>`
+                }
+                huiyuansousuojieguo.innerHTML = html
+                if (targetPage !== "member") {
+                    const links = huiyuansousuojieguo.querySelectorAll("a[data-index]")
+                    for (let index = 0; index < links.length; index++) {
+                        const link = links[index]
+                        link.addEventListener("click", function () {
+                            try {
+                                sessionStorage.setItem(
+                                    "selected_member_" + source,
+                                    JSON.stringify(people[Number(link.dataset.index)])
+                                )
+                            } catch (error) {
+                            }
+                        })
+                    }
+                }
+            }).catch(function () {
+                alert("网络错误，请稍后重试")
+            })
     })
 </script>
 </html>
