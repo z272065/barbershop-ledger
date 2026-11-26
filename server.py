@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, event, select, func
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from models import Member, Transaction, Service, Setting, LoginSession, now_bj
+from models import Member, Transaction, Service, LoginSession, now_bj
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from datetime import datetime, timezone, timedelta
 from fastapi.staticfiles import StaticFiles
@@ -36,6 +36,7 @@ class RechargeRequest(BaseModel):
     phone: str | None = None
     request_id: str
     amount: int
+    credit_amount: int
 
 
 class ChexiaoRequest(BaseModel):
@@ -77,16 +78,6 @@ def require_login(session: str | None = Cookie(default=None)):
         if exist.expires_at <= now_bj():
             raise HTTPException(401, "登录已过期,请重新登录")
         return {"detail": "通过"}
-
-
-def get_bonus_rate(s):
-    raw = s.scalar(select(Setting.value).where(Setting.key == "recharge_bonus_rate"))
-    if raw is None or not (raw.isascii() and raw.isdigit()):
-        raise HTTPException(400, detail="充值赠送率配置缺失或非法")
-    rate = int(raw)
-    if not 0 <= rate <= 100:
-        raise HTTPException(400, detail="充值赠送率必须在0到100之间")
-    return rate
 
 
 @app.get("/members", dependencies=[Depends(require_login)])
@@ -239,6 +230,12 @@ def recharge(conque: RechargeRequest):
             select(Transaction).where(Transaction.request_id == conque.request_id)
         )
         if exist is None:
+            amount = conque.amount
+            credit = conque.credit_amount
+            if amount <= 0:
+                raise HTTPException(400, detail="实收金额必须大于0")
+            if credit < amount:
+                raise HTTPException(400, detail="到账金额不能少于实收金额")
             if conque.member_id is not None:
                 person_id = s.scalar(
                     select(Member.id).where(Member.id == conque.member_id)
@@ -257,15 +254,11 @@ def recharge(conque: RechargeRequest):
                 s.flush()
                 person_id = person.id
 
-            rate = get_bonus_rate(s)
-            amount = conque.amount
-            bonus = amount * rate // 100
-            delta = amount + bonus
             t = Transaction(
                 type="充值",
                 member_id=person_id,
                 amount=amount,
-                balance_delta=delta,
+                balance_delta=credit,
                 request_id=conque.request_id,
                 occurred_at=now_bj(),
             )
@@ -282,9 +275,11 @@ def recharge(conque: RechargeRequest):
                 s.commit()
             except IntegrityError as e:
                 raise HTTPException(400, detail=e.orig.args[0])
-            return {"personyuefen": balance + delta, "personid": person_id}
+            return {"personyuefen": balance + credit, "personid": person_id}
         else:
             if exist.type != "充值" or exist.reverses_id is not None:
+                raise HTTPException(409, detail="和第一次请求不是一个操作")
+            if exist.amount != conque.amount or exist.balance_delta != conque.credit_amount:
                 raise HTTPException(409, detail="和第一次请求不是一个操作")
             if conque.member_id is not None:
                 if exist.member_id != conque.member_id:
@@ -304,17 +299,6 @@ def recharge(conque: RechargeRequest):
             if balance is None:
                 balance = 0
             return {"personyuefen": balance, "personid": exist.member_id}
-
-
-@app.get("/recharge_preview", dependencies=[Depends(require_login)])
-def daozhang(amount: int):
-    with Session(engine) as s:
-        if amount <= 0:
-            raise HTTPException(400, detail="充值金额必须大于0")
-        rate = get_bonus_rate(s)
-        bonus = amount * rate // 100
-        daozhang = amount + bonus
-    return {"zengsongfen": bonus, "daozhangfen": daozhang}
 
 
 @app.post("/void", dependencies=[Depends(require_login)])

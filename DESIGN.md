@@ -44,7 +44,7 @@
 | `members` | 会员档案(name/phone/legacy_card_no,旧卡号是双轨对账的关联键) |
 | `services` | 服务与当前价(活配置;历史对价由流水快照承担) |
 | `tx_types` | 操作类型字典:充值/消费/退卡/迁移期初 |
-| `settings` | 键值配置(当前存充值赠送比例),后端读取 |
+| `settings` | 键值配置(当前空置;充值赠送比例已删) |
 | `transactions` | **只追加流水表**,整个系统的核心 |
 
 transactions 的关键设计:

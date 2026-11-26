@@ -15,7 +15,7 @@
 <header class="page-header">
     <div>
         <h1 id="page-title">充值</h1>
-        <p>先确认会员与到账金额，再提交充值</p>
+        <p>实收多少、到账多少，分开填；到账不能少于实收</p>
     </div>
 </header>
 <main>
@@ -33,15 +33,17 @@
                 </div>
             </div>
             <div class="field">
-                <label for="jine">实收金额（元）</label>
-                <input id="jine" type="text" inputmode="decimal" autocomplete="off" placeholder="请输入实收金额">
+                <label for="shishou">实收金额（元）</label>
+                <input id="shishou" type="text" inputmode="decimal" autocomplete="off" placeholder="顾客实际付了多少">
+            </div>
+            <div class="field">
+                <label for="daozhang">到账金额（元）</label>
+                <input id="daozhang" type="text" inputmode="decimal" autocomplete="off" placeholder="卡里到账多少">
             </div>
             <div class="form-actions">
-                <button id="yulanbutton" class="button-secondary" type="button">查看到账</button>
                 <button id="chongzhibutton" type="submit" disabled>确认充值</button>
             </div>
         </form>
-        <div id="yulanjieguo" class="feedback" role="status" aria-live="polite"></div>
         <div id="chongzhijieguo" class="feedback" role="status" aria-live="polite"></div>
         <div id="xinhuichenggong" class="success-card" role="status" aria-live="polite" hidden>
             <div class="success-icon" aria-hidden="true">
@@ -75,10 +77,9 @@
     const huiyuanziliao = document.querySelector("#huiyuanziliao")
     const nameInput = document.querySelector("#nameInput")
     const phoneInput = document.querySelector("#phoneInput")
-    const jine = document.querySelector("#jine")
-    const yulanbutton = document.querySelector("#yulanbutton")
+    const shishou = document.querySelector("#shishou")
+    const daozhang = document.querySelector("#daozhang")
     const chongzhibutton = document.querySelector("#chongzhibutton")
-    const yulanjieguo = document.querySelector("#yulanjieguo")
     const chongzhijieguo = document.querySelector("#chongzhijieguo")
     const xinhuichenggong = document.querySelector("#xinhuichenggong")
     const chenggongxingming = document.querySelector("#chenggongxingming")
@@ -99,7 +100,6 @@
     let currentName = null
     let currentPhone = null
     let currentBalance = 0
-    let previewedAmount = null
     let rechargeRequestId = createRequestId()
 
     function renderMember() {
@@ -169,49 +169,20 @@
         huiyuanxinxi.textContent = "请填写会员姓名和手机号"
     }
 
-    jine.addEventListener("input", function () {
-        previewedAmount = null
-        chongzhibutton.disabled = true
-        yulanjieguo.textContent = ""
+    function updateSubmitState() {
+        const amount = parseFen(shishou.value)
+        const credit = parseFen(daozhang.value)
+        chongzhibutton.disabled = !(amount !== null && credit !== null && credit >= amount)
+    }
+
+    shishou.addEventListener("input", function () {
+        chongzhijieguo.textContent = ""
+        updateSubmitState()
     })
 
-    yulanbutton.addEventListener("click", function () {
-        const amount = parseFen(jine.value)
-        if (amount === null) {
-            yulanjieguo.textContent = "请输入大于0、最多两位小数的充值金额"
-            chongzhibutton.disabled = true
-            return
-        }
-        previewedAmount = null
-        chongzhibutton.disabled = true
-        yulanbutton.disabled = true
-        jine.disabled = true
-        yulanjieguo.textContent = ""
-        fetchJson("/recharge_preview?amount=" + encodeURIComponent(amount))
-            .then(function (result) {
-                if (result.status !== 200) {
-                    yulanjieguo.textContent = errorText(result.body)
-                    return
-                }
-                previewedAmount = amount
-                yulanjieguo.innerHTML = ""
-                const actual = document.createElement("span")
-                actual.className = "preview-actual"
-                actual.textContent = "实收：" + formatFen(amount) + "元"
-                const gift = document.createElement("span")
-                gift.className = "preview-gift"
-                gift.textContent = "赠送：" + formatFen(result.body.zengsongfen) + "元"
-                const credited = document.createElement("span")
-                credited.className = "preview-credited"
-                credited.textContent = "到账：" + formatFen(result.body.daozhangfen) + "元"
-                yulanjieguo.append(actual, gift, credited)
-                chongzhibutton.disabled = false
-            }).catch(function () {
-                yulanjieguo.textContent = "网络错误，请稍后重试"
-            }).finally(function () {
-                yulanbutton.disabled = false
-                jine.disabled = false
-            })
+    daozhang.addEventListener("input", function () {
+        chongzhijieguo.textContent = ""
+        updateSubmitState()
     })
 
     chongzhiform.addEventListener("submit", function (event) {
@@ -220,14 +191,24 @@
             chongzhijieguo.textContent = "会员信息尚未确认，请刷新页面重试"
             return
         }
-        const amount = parseFen(jine.value)
-        if (amount === null || amount !== previewedAmount) {
-            chongzhijieguo.textContent = "请先查看到账，再确认充值"
+        const amount = parseFen(shishou.value)
+        if (amount === null) {
+            chongzhijieguo.textContent = "请输入大于0、最多两位小数的实收金额"
+            return
+        }
+        const credit = parseFen(daozhang.value)
+        if (credit === null) {
+            chongzhijieguo.textContent = "请输入大于0、最多两位小数的到账金额"
+            return
+        }
+        if (credit < amount) {
+            chongzhijieguo.textContent = "到账金额不能少于实收金额"
             return
         }
         const requestBody = {
             request_id: rechargeRequestId,
-            amount: amount
+            amount: amount,
+            credit_amount: credit
         }
         if (hasMemberId) {
             requestBody.member_id = Number(bianhao)
@@ -246,8 +227,8 @@
             requestBody.phone = phone
         }
         chongzhibutton.disabled = true
-        yulanbutton.disabled = true
-        jine.disabled = true
+        shishou.disabled = true
+        daozhang.disabled = true
         nameInput.disabled = true
         phoneInput.disabled = true
         chongzhijieguo.textContent = ""
@@ -262,9 +243,8 @@
             }
             currentBalance = result.body.personyuefen
             rechargeRequestId = createRequestId()
-            previewedAmount = null
-            yulanjieguo.textContent = ""
-            jine.value = ""
+            shishou.value = ""
+            daozhang.value = ""
             if (hasMemberId) {
                 renderMember()
                 chongzhijieguo.textContent = "充值成功，余额：" + formatFen(currentBalance) + "元"
@@ -279,11 +259,11 @@
         }).catch(function () {
             chongzhijieguo.textContent = "网络错误，请稍后重试"
         }).finally(function () {
-            yulanbutton.disabled = false
-            jine.disabled = false
+            shishou.disabled = false
+            daozhang.disabled = false
             nameInput.disabled = false
             phoneInput.disabled = false
-            chongzhibutton.disabled = previewedAmount === null
+            updateSubmitState()
         })
     })
 </script>

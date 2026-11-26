@@ -60,8 +60,6 @@ insert into tx_types (name) values
 ('退卡'),
 ('迁移期初');
 
-INSERT INTO settings VALUES ('recharge_bonus_rate', '20');
-
 CREATE INDEX idx_member_time on transactions(member_id,occurred_at);
 
 CREATE UNIQUE INDEX idx_member on transactions(member_id) where type='迁移期初' and reverses_id is null;

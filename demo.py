@@ -62,7 +62,7 @@ shot(f"insert into transactions(type,member_id,amount,balance_delta,request_id,o
      '① 老会员迁移:期初一行,余额 300 元', '放')
 shot(f"insert into transactions(type,member_id,amount,balance_delta,request_id,occurred_at) "
      f"values('充值',{M % '王芳'},10000,12000,'TOPUP0001','2026-10-21 10:00:00')",
-     '② 充值 100 实收/到账 120(赠送 20 并入差值)', '放')
+     '② 充值 100 实收/到账 120(差值手工填)', '放')
 shot(f"insert into transactions(type,member_id,service_id,price_snapshot,amount,balance_delta,request_id,occurred_at) "
      f"values('消费',{M % '王芳'},(select id from services where name='剪发'),1000,1000,-1000,'BUY000001','2026-10-22 11:00:00')",
      '③ 消费剪发 10 元(成交价快照随行)', '放')
@@ -158,7 +158,7 @@ shot("delete from services", '㉔ 删除服务', '拦', '服务表禁止删除')
 shot("delete from tx_types", '㉕ 删除类型字典', '拦', '操作类型表禁止删除')
 shot(f"insert into transactions(type,member_id,amount,balance_delta,request_id,occurred_at) "
      f"values('赠送',{M % '李强'},0,80,'GIFT000001','2026-10-22 11:00:00')",
-     '㉖ 字典外自造类型(赠送已并入充值差值)', '拦', '未知的操作类型')
+     '㉖ 字典外自造类型', '拦', '未知的操作类型')
 shot(f"insert into transactions(type,member_id,amount,balance_delta,request_id,occurred_at) "
      f"values('充值',{M % '李强'},0,50,'ZER00001','2026-10-26 12:00:00')",
      '㉗ 充值金额为 0','拦','充值金额必须大于0/充值到账金额不能少于实收')

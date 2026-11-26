@@ -352,6 +352,12 @@ input:disabled {
     font-weight: 600;
 }
 
+.form-hint {
+    margin: -4px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
 .profile-fields {
     display: grid;
     grid-template-columns: 1fr 1fr;
